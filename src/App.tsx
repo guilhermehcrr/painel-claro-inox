@@ -11,6 +11,7 @@ import { useConversas } from '@/hooks/useConversas'
 import { usePedidos } from '@/hooks/usePedidos'
 import { useEstoque } from '@/hooks/useEstoque'
 import { useProdutos } from '@/hooks/useProdutos'
+import { useAtrasados } from '@/hooks/usePrevisoes'
 import type { Insumo } from '@/lib/types'
 import { Shell, type ItemMenu } from '@/components/layout/Shell'
 import { Inicio } from '@/components/inicio/Inicio'
@@ -42,6 +43,7 @@ function Painel({ sessao }: { sessao: Session }) {
   const conversas = useConversas()
   const pedidos = usePedidos()
   const estoque = useEstoque()
+  const caixaAtrasado = useAtrasados(ehAdmin)
 
   // Telas só de admin: quem não é admin volta para o início
   const soAdmin = rota.pagina === 'caixa' || rota.pagina === 'usuarios'
@@ -81,6 +83,7 @@ function Painel({ sessao }: { sessao: Session }) {
             selecionado={rota.id}
             onSelecionar={(tel) => irPara('conversas', tel)}
             onDefinirEtapa={conversas.definirEtapa}
+            ehAdmin={ehAdmin}
           />
         )
       case 'orcamentos':
@@ -149,6 +152,7 @@ function Painel({ sessao }: { sessao: Session }) {
             conversasComRamon={conversas.comRamon}
             pedidos={pedidos.pedidos}
             estoqueAlertas={estoque.alertas}
+            caixaAtrasado={caixaAtrasado}
           />
         )
     }

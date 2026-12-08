@@ -4,6 +4,9 @@ import type { Estagio, Pedido, PedidoEvento } from '@/lib/types'
 import { comoObjeto } from '@/lib/json'
 import { mensagemErro, useAoVivo } from './useAoVivo'
 
+/** Evento da janela que faz a lista de pedidos recarregar na hora */
+export const PEDIDOS_MUDARAM = 'claro:pedidos-mudaram'
+
 const normalizar = (p: Pedido): Pedido => ({
   ...p,
   valor: Number(p.valor ?? 0),
@@ -39,6 +42,15 @@ export function usePedidos() {
     carregar()
   }, [carregar])
   useAoVivo(['pedidos'], carregar)
+  // Pedido criado agora pelo painel (Pedido fechado): recarrega na hora
+  useEffect(() => {
+    const ja = () => {
+      setCarregando(true)
+      carregar()
+    }
+    window.addEventListener(PEDIDOS_MUDARAM, ja)
+    return () => window.removeEventListener(PEDIDOS_MUDARAM, ja)
+  }, [carregar])
 
   const mudarEstagio = useCallback(
     async (id: number, estagio: Estagio, rastreio?: string) => {

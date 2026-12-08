@@ -25,13 +25,14 @@ interface Props {
   selecionado: string | null
   onSelecionar: (telefone: string | null) => void
   onDefinirEtapa: (telefone: string, etapa: Etapa) => Promise<void>
+  ehAdmin?: boolean
 }
 
 /**
  * Tela de Conversas. No computador: lista à esquerda e conversa à direita.
  * No celular: uma de cada vez, com botão de voltar.
  */
-export function Conversas({ conversas, carregando, erro, selecionado, onSelecionar, onDefinirEtapa }: Props) {
+export function Conversas({ conversas, carregando, erro, selecionado, onSelecionar, onDefinirEtapa, ehAdmin }: Props) {
   const [busca, setBusca] = useState('')
   const [fila, setFila] = useState<Fila>(filaGuardada)
   function trocarFila(f: Fila) {
@@ -95,6 +96,7 @@ export function Conversas({ conversas, carregando, erro, selecionado, onSelecion
             onResponder={responder}
             onDefinirIA={definirIA}
             onDefinirEtapa={(etapa) => onDefinirEtapa(selecionado, etapa)}
+            ehAdmin={ehAdmin}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 bg-paper p-8 text-center">

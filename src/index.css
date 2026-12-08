@@ -16,12 +16,12 @@
   }
 }
 
-/* Impressão da ordem de produção: só o bloco .so-imprimir vai para o papel. */
+/* Impressão da ordem de produção: só o bloco .so-imprimir (filho direto do body)
+   vai para o papel. O resto sai do layout, então não sobra folha em branco. */
 .so-imprimir { display: none; }
 @media print {
   @page { size: A4; margin: 10mm 12mm; }
   body { background: #fff; padding: 0; }
-  body * { visibility: hidden; }
-  .so-imprimir, .so-imprimir * { visibility: visible; }
-  .so-imprimir { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; }
+  body > *:not(.so-imprimir) { display: none !important; }
+  .so-imprimir { display: block; width: 100%; }
 }

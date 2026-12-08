@@ -12,15 +12,18 @@ import { NovoLancamento } from './NovoLancamento'
 import { Relatorio, Totais } from './Relatorio'
 import { AReceberLista } from './AReceber'
 import { Categorias } from './Categorias'
+import { Previsto } from './Previsto'
+import { usePrevisoes } from '@/hooks/usePrevisoes'
+import { situacaoPrevisao } from '@/lib/previsao'
 import { cn } from '@/lib/utils'
 
-type Aba = 'lancamentos' | 'relatorio' | 'receber' | 'categorias'
+type Aba = 'lancamentos' | 'previsto' | 'relatorio' | 'receber' | 'categorias'
 
 interface Props {
   pedidos: Pedido[]
   /** Inclui os excluídos: o lançamento de pedido excluído ainda mostra o número */
   todosPedidos?: Pedido[]
-  /** "pagar-12" abre o lançamento já com o pedido 12 */
+  /** "pagar-12" abre o lançamento já com o pedido 12; "previsto" abre a aba Previsto */
   acao: string | null
 }
 
@@ -153,12 +156,17 @@ export function Caixa({ pedidos, todosPedidos, acao }: Props) {
   const [mes, setMes] = useState(hoje.slice(0, 7))
   const [novo, setNovo] = useState<{ pedido: number | null } | null>(null)
   const caixa = useCaixa(primeiroDiaMes(mes), ultimoDiaMes(mes))
+  const previsto = usePrevisoes()
+  const atrasados = previsto.previsoes.filter((p) => situacaoPrevisao(p, hoje) === 'atrasada').length
 
-  // Veio do botão "Lançar pagamento" do pedido
+  // Veio do botão "Lançar pagamento" do pedido, ou do aviso de atrasados no Início
   useEffect(() => {
     const m = acao?.match(/^pagar-(\d+)$/)
     if (m) {
       setNovo({ pedido: Number(m[1]) })
+      irPara('caixa')
+    } else if (acao === 'previsto') {
+      setAba('previsto')
       irPara('caixa')
     }
   }, [acao])
@@ -173,7 +181,7 @@ export function Caixa({ pedidos, todosPedidos, acao }: Props) {
   return (
     <Pagina
       titulo="Caixa"
-      subtitulo="Entradas e saídas lançadas à mão. Só administradores veem esta tela."
+      subtitulo="Entradas, saídas e o que está previsto para entrar e sair. Só administradores veem esta tela."
       acoes={
         <Button size="sm" onClick={() => setNovo({ pedido: null })}>
           <Plus className="h-4 w-4" strokeWidth={2} />
@@ -187,6 +195,7 @@ export function Caixa({ pedidos, todosPedidos, acao }: Props) {
         onTrocar={setAba}
         abas={[
           { id: 'lancamentos', nome: 'Lançamentos' },
+          { id: 'previsto', nome: 'Previsto', qtd: atrasados },
           { id: 'relatorio', nome: 'Relatório' },
           { id: 'receber', nome: 'A receber', qtd: caixa.aReceber.filter((r) => r.saldo > 0).length },
           { id: 'categorias', nome: 'Categorias' },
@@ -227,6 +236,7 @@ export function Caixa({ pedidos, todosPedidos, acao }: Props) {
               />
             </>
           )}
+          {aba === 'previsto' && <Previsto dados={previsto} categorias={caixa.categorias} />}
           {aba === 'relatorio' && <Relatorio pedidos={pedidos} />}
           {aba === 'receber' && <AReceberLista itens={caixa.aReceber} onLancar={(id) => setNovo({ pedido: id })} />}
           {aba === 'categorias' && <Categorias categorias={caixa.categorias} salvar={caixa.salvarCategoria} />}

@@ -352,3 +352,60 @@ export interface LinhaTecnica {
   atualizado_em: string
   atualizado_por_nome: string | null
 }
+
+// ---- Previsão do caixa e pedido fechado ---------------------------------------
+
+/** Uma linha de v_previsoes: o que deve entrar ou sair, e quanto ainda falta */
+export interface Previsao {
+  /** Negativo = saldo de pedido sem previsão (pedido feito do jeito antigo) */
+  id: number
+  tipo: TipoLancamento
+  descricao: string
+  valor: number
+  /** Pode faltar no saldo de pedido sem data de entrega */
+  vencimento: string | null
+  categoria_id: number
+  categoria: string
+  pedido_id: number | null
+  pedido_numero: string | null
+  nome_cliente: string | null
+  telefone: string | null
+  conta_fixa_id: number | null
+  lancamento_id: number | null
+  pago_em: string | null
+  /** Quanto falta pagar (0 = pago) */
+  em_aberto: number
+}
+
+export interface ContaFixa {
+  id: number
+  tipo: TipoLancamento
+  descricao: string
+  valor: number
+  dia: number
+  categoria_id: number
+  inicio: string
+  ativa: boolean
+  criado_por_nome: string | null
+  criado_em: string
+}
+
+/** Recebimento combinado ao fechar o pedido */
+export interface Recebimento {
+  descricao: string
+  valor: number
+  vencimento: string
+}
+
+/** O mínimo do orçamento para fechar o pedido */
+export interface OrcamentoParaFechar {
+  id: number
+  numero_proposta?: string | null
+  nome_cliente?: string | null
+  telefone?: string | null
+  status: StatusOrcamento
+  resumo?: ResumoOrcamento | null
+  criado_em: string
+  /** Quantos orçamentos do cliente ainda podem virar pedido */
+  abertos?: number
+}

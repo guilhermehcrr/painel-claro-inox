@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Clock, MessageCircle, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import type { Estagio, Lancamento, Pedido, PedidoEvento } from '@/lib/types'
+import type { Estagio, Lancamento, Pedido, PedidoEvento, Previsao } from '@/lib/types'
 import { CANCELADO, ESTAGIOS, anterior, infoEstagio, posicao, proximo, type InfoEstagio } from '@/lib/estagios'
-import { dataBR } from '@/lib/datas'
+import { dataBR, hojeISO } from '@/lib/datas'
 import { brl, desde, telefoneBonito } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
 import { irPara } from '@/lib/rota'
@@ -10,11 +11,13 @@ import { useEventos, useTextosAviso, type SituacaoAviso } from '@/hooks/usePedid
 import { mensagemErro, useAoVivo } from '@/hooks/useAoVivo'
 import { Button } from '@/components/ui/button'
 import { Carregando, Pagina, Painel, Vazio } from '@/components/ui/page'
-import { SeloEstagio } from '@/components/ui/selo'
+import { Selo, SeloEstagio } from '@/components/ui/selo'
 import { Modal } from '@/components/ui/modal'
 import { Entrada, Rotulo, Texto, lerValor } from '@/components/ui/campo'
 import { OrdemProducao } from './OrdemProducao'
 import { Anexos } from './Anexos'
+import { PagarPrevisao } from '@/components/caixa/Previsto'
+import { SITUACOES_PREVISAO, numerosPrevisao, situacaoPrevisao } from '@/lib/previsao'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -57,6 +60,25 @@ function usePagamentos(pedidoId: number | null, ligado: boolean) {
   }, [carregar])
   useAoVivo(['lancamentos'], carregar, pedidoId ? `pedido_id=eq.${pedidoId}` : undefined, ligado && !!pedidoId)
   return itens
+}
+
+/** Recebimentos combinados ao fechar o pedido (previsão do caixa), com o que já foi pago */
+function useRecebimentos(pedidoId: number | null, ligado: boolean) {
+  const [itens, setItens] = useState<Previsao[]>([])
+  const carregar = useCallback(async () => {
+    if (!pedidoId || !ligado) return
+    const { data } = await supabase
+      .from('v_previsoes')
+      .select('*')
+      .eq('pedido_id', pedidoId)
+      .order('vencimento', { ascending: true, nullsFirst: false })
+    setItens(((data ?? []) as Previsao[]).map(numerosPrevisao))
+  }, [pedidoId, ligado])
+  useEffect(() => {
+    carregar()
+  }, [carregar])
+  useAoVivo(['previsoes', 'lancamentos'], carregar, undefined, ligado && !!pedidoId)
+  return { itens, recarregar: carregar }
 }
 
 function ConfirmarEstagio({
@@ -271,6 +293,8 @@ export function PedidoPagina({
   const { eventos, avisos } = useEventos(p?.id ?? null, p?.telefone ?? null)
   const textos = useTextosAviso()
   const pagamentos = usePagamentos(p?.id ?? null, ehAdmin)
+  const recebimentos = useRecebimentos(p?.id ?? null, ehAdmin)
+  const [receber, setReceber] = useState<Previsao | null>(null)
   const [destino, setDestino] = useState<InfoEstagio | null>(null)
   const [dataEntrega, setDataEntrega] = useState('')
   const [obs, setObs] = useState('')
@@ -508,6 +532,38 @@ export function PedidoPagina({
                   <dd className={cn('tnum font-semibold', falta > 0 ? 'text-warn' : 'text-ink')}>{brl(falta)}</dd>
                 </div>
               </dl>
+              {recebimentos.itens.some((r) => r.id > 0) && (
+                <div className="mt-3 border-t border-hair pt-3">
+                  <p className="mb-1.5 text-[12px] font-medium text-muted">Combinado com o cliente</p>
+                  <ul className="space-y-1.5 text-[13px]">
+                    {recebimentos.itens.filter((r) => r.id > 0).map((r) => {
+                      const s = situacaoPrevisao(r, hojeISO())
+                      return (
+                        <li key={r.id} className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-ink">{r.descricao.replace(/ · pedido .*$/, '')}</span>
+                            <span className={cn('block text-[12px]', s === 'atrasada' ? 'text-warn' : 'text-muted')}>
+                              {r.vencimento ? dataBR(r.vencimento) : 'sem data'}
+                              {s === 'atrasada' && ', atrasado'}
+                              {r.em_aberto > 0 && r.em_aberto < r.valor && `, falta ${brl(r.em_aberto)}`}
+                            </span>
+                          </span>
+                          <span className="tnum shrink-0">{brl(r.valor)}</span>
+                          {s === 'paga' ? (
+                            <Selo tom={SITUACOES_PREVISAO.paga.tom}>Pago</Selo>
+                          ) : (
+                            !excluido && (
+                              <button onClick={() => setReceber(r)} className="shrink-0 rounded border border-ok/40 px-2 py-0.5 text-[12px] text-ok hover:bg-ok-tint">
+                                Recebido
+                              </button>
+                            )
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
               {pagamentos.length > 0 && (
                 <ul className="mt-3 space-y-1 border-t border-hair pt-3 text-[13px]">
                   {pagamentos.map((l) => (
@@ -573,10 +629,26 @@ export function PedidoPagina({
         </div>
       </div>
 
-      {/* Cópia limpa para o papel */}
-      <div className="so-imprimir">
-        <OrdemProducao p={p} impressao />
-      </div>
+      {receber && (
+        <PagarPrevisao
+          p={receber}
+          onFechar={() => setReceber(null)}
+          onPagar={async (data, valor) => {
+            const { error } = await supabase.rpc('pagar_previsao', { p_id: receber.id, p_data: data, p_valor: valor })
+            if (error) throw new Error(mensagemErro(error.message))
+            await recebimentos.recarregar()
+          }}
+        />
+      )}
+
+      {/* Cópia limpa para o papel: fica direto no body, assim o resto da tela
+          some da impressão de verdade (sem folha em branco no fim) */}
+      {createPortal(
+        <div className="so-imprimir">
+          <OrdemProducao p={p} impressao />
+        </div>,
+        document.body,
+      )}
 
       {confirmarExclusao && (
         <ConfirmarExclusao

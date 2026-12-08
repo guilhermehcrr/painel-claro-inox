@@ -1,21 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Bot, ChevronDown, ExternalLink, Info, SendHorizontal } from 'lucide-react'
-import type { Conversa, Etapa, Mensagem } from '@/lib/types'
+import type { Conversa, Etapa, Mensagem, OrcamentoParaFechar } from '@/lib/types'
 import { desde, mesmoDia, rotuloDia, telefoneBonito } from '@/lib/format'
 import { ETAPAS, infoEtapa } from '@/lib/etapas'
 import { cn } from '@/lib/utils'
 import { BolhaMensagem } from './BolhaMensagem'
+import { FecharPedido } from '@/components/orcamentos/FecharPedido'
+import { orcamentoParaFechar } from '@/hooks/usePrevisoes'
+import { irPara } from '@/lib/rota'
 
 /** Faixa abaixo do cabeçalho: em que fila a conversa está, e trocar na mão */
 function FaixaEtapa({
   conversa,
+  telefone,
+  ehAdmin,
   onDefinir,
 }: {
   conversa: Conversa | undefined
+  telefone: string
+  ehAdmin?: boolean
   onDefinir: (etapa: Etapa) => Promise<void>
 }) {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [fechar, setFechar] = useState<OrcamentoParaFechar | null>(null)
   const atual = infoEtapa(conversa?.etapa)
 
   async function trocar(e: Etapa) {
@@ -23,6 +31,15 @@ function FaixaEtapa({
     setSalvando(true)
     setErro(null)
     try {
+      // Pedido fechado com orçamento enviado em aberto: fecha o pedido de verdade
+      // (vai para a Produção). Sem orçamento para fechar, só muda a fila.
+      if (e === 'pedido_fechado' && ehAdmin) {
+        const o = await orcamentoParaFechar(telefone)
+        if (o) {
+          setFechar(o)
+          return
+        }
+      }
       await onDefinir(e)
     } catch (x) {
       setErro(x instanceof Error ? x.message : 'Não consegui mudar a fila.')
@@ -58,6 +75,16 @@ function FaixaEtapa({
       </label>
       {quem && <span className="text-[12px] text-faint">{quem}</span>}
       {erro && <span className="text-[12px] text-warn">{erro}</span>}
+      {fechar && (
+        <FecharPedido
+          orcamento={fechar}
+          onFechar={() => setFechar(null)}
+          onFeito={(r) => {
+            setFechar(null)
+            irPara('pedido', r.pedido)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -185,6 +212,8 @@ interface Props {
   onResponder: (texto: string) => Promise<void>
   onDefinirIA: (ligada: boolean) => Promise<void>
   onDefinirEtapa: (etapa: Etapa) => Promise<void>
+  /** Admin: escolher "Pedido fechado" fecha o pedido do último orçamento enviado */
+  ehAdmin?: boolean
 }
 
 export function ChatConversa({
@@ -197,6 +226,7 @@ export function ChatConversa({
   onResponder,
   onDefinirIA,
   onDefinirEtapa,
+  ehAdmin,
 }: Props) {
   const rolagem = useRef<HTMLDivElement>(null)
   const conteudo = useRef<HTMLDivElement>(null)
@@ -266,7 +296,7 @@ export function ChatConversa({
         <ChaveIA ligada={iaLigada} ocupado={trocandoIA} onTrocar={trocarIA} />
       </header>
 
-      <FaixaEtapa conversa={conversa} onDefinir={onDefinirEtapa} />
+      <FaixaEtapa conversa={conversa} telefone={telefone} ehAdmin={ehAdmin} onDefinir={onDefinirEtapa} />
 
       {erroIA && <div className="bg-warn-tint px-4 py-1.5 text-[12px] text-warn">{erroIA}</div>}
       {!iaLigada && (

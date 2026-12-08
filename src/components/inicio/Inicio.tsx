@@ -1,5 +1,5 @@
-import { CalendarX2, ChevronRight, Clock4, FileText, MessagesSquare, PackageX, UserRound } from 'lucide-react'
-import type { Insumo, Orcamento, Pedido } from '@/lib/types'
+import { CalendarClock, CalendarX2, ChevronRight, Clock4, FileText, MessagesSquare, PackageX, UserRound } from 'lucide-react'
+import type { Insumo, Orcamento, Pedido, Previsao } from '@/lib/types'
 import { ESTAGIOS, ativo } from '@/lib/estagios'
 import { dataCurta, diasEntre, hojeISO, nomeMes, primeiroDiaMes, prazoRelativo, ultimoDiaMes } from '@/lib/datas'
 import { brl, desde } from '@/lib/format'
@@ -27,6 +27,8 @@ interface Props {
   pedidos: Pedido[]
   /** Insumos que chegaram no estoque mínimo (ou ficaram negativos) */
   estoqueAlertas?: Insumo[]
+  /** Previsões do caixa vencidas e não marcadas como pagas (só admin) */
+  caixaAtrasado?: Previsao[]
 }
 
 function Pendencia({
@@ -166,7 +168,7 @@ function abrirFila(fila: string) {
   }
 }
 
-export function Inicio({ nome, ehAdmin, orcamentosPendentes, conversasNaoLidas, conversasComRamon = 0, pedidos, estoqueAlertas = [] }: Props) {
+export function Inicio({ nome, ehAdmin, orcamentosPendentes, conversasNaoLidas, conversasComRamon = 0, pedidos, estoqueAlertas = [], caixaAtrasado = [] }: Props) {
   const hoje = hojeISO()
   const naOficina = pedidos.filter((p) => ativo(p.estagio))
   const atrasados = naOficina.filter((p) => p.data_entrega && p.data_entrega < hoje)
@@ -221,6 +223,17 @@ export function Inicio({ nome, ehAdmin, orcamentosPendentes, conversasNaoLidas, 
         qtd={atrasados.length}
         texto={atrasados.length === 1 ? 'pedido passou da data de entrega' : 'pedidos passaram da data de entrega'}
         detalhe={atrasados.map((p) => p.numero).join(', ')}
+      />
+    ),
+    ehAdmin && caixaAtrasado.length > 0 && (
+      <Pendencia
+        key="caixa"
+        href="#/caixa/previsto"
+        icone={CalendarClock}
+        tom="warn"
+        qtd={caixaAtrasado.length}
+        texto={caixaAtrasado.length === 1 ? 'pagamento previsto venceu sem baixa' : 'pagamentos previstos venceram sem baixa'}
+        detalhe={caixaAtrasado.slice(0, 3).map((p) => (p.tipo === 'entrada' ? 'receber: ' : 'pagar: ') + (p.nome_cliente || p.descricao)).join(', ')}
       />
     ),
     estoqueAlertas.length > 0 && (

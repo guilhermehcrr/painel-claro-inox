@@ -10,6 +10,8 @@ import { estiloCampo } from '@/components/ui/campo'
 import { cn } from '@/lib/utils'
 import { irPara } from '@/lib/rota'
 import { Button } from '@/components/ui/button'
+import { FecharPedido } from './FecharPedido'
+import type { OrcamentoParaFechar } from '@/lib/types'
 
 type Aba = 'aprovar' | 'todos'
 
@@ -29,8 +31,9 @@ interface Props {
   ehAdmin?: boolean
 }
 
-function Todos({ pedidos }: { pedidos: Pedido[] }) {
+function Todos({ pedidos, ehAdmin }: { pedidos: Pedido[]; ehAdmin?: boolean }) {
   const { itens, carregando, erro } = useTodosOrcamentos()
+  const [fechar, setFechar] = useState<OrcamentoParaFechar | null>(null)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<StatusOrcamento | 'todos'>('todos')
   const pedidoDe = useMemo(() => new Map(pedidos.map((p) => [p.orcamento_id, p])), [pedidos])
@@ -132,6 +135,11 @@ function Todos({ pedidos }: { pedidos: Pedido[] }) {
                           Pedido {pedido.numero}
                         </a>
                       )}
+                      {!pedido && ehAdmin && (o.status === 'enviado' || o.status === 'aprovado') && (
+                        <Button size="sm" variant="outline" className="ml-1.5 h-7 border-ok/40 px-2.5 text-[12px] text-ok hover:bg-ok-tint" onClick={() => setFechar(o)}>
+                          Pedido fechado
+                        </Button>
+                      )}
                       {o.decidido_por_nome && o.status !== 'aguardando_aprovacao' && (
                         <span className="block text-[12px] text-faint md:mt-0.5">por {o.decidido_por_nome}</span>
                       )}
@@ -144,6 +152,16 @@ function Todos({ pedidos }: { pedidos: Pedido[] }) {
           </table>
         )}
       </div>
+      {fechar && (
+        <FecharPedido
+          orcamento={fechar}
+          onFechar={() => setFechar(null)}
+          onFeito={(r) => {
+            setFechar(null)
+            irPara('pedido', r.pedido)
+          }}
+        />
+      )}
     </>
   )
 }
@@ -185,7 +203,7 @@ export function Orcamentos({ pendentes, carregando, erro, decidir, pedidos, ehAd
           ))}
         </div>
       ) : (
-        <Todos pedidos={pedidos} />
+        <Todos pedidos={pedidos} ehAdmin={ehAdmin} />
       )}
     </Pagina>
   )
