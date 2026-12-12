@@ -239,6 +239,19 @@ export async function criarOrcamento(f: Formulario, r: Resultado): Promise<numbe
   return Number(data)
 }
 
+/** Pedido ativo (não excluído) que nasceu desse orçamento, se houver */
+export async function pedidoDoOrcamento(id: number): Promise<{ id: number; numero: string } | null> {
+  const { data, error } = await supabase
+    .from('pedidos')
+    .select('id, numero')
+    .eq('orcamento_id', id)
+    .is('excluido_em', null)
+    .limit(1)
+    .maybeSingle()
+  if (error) throw new Error(mensagemErro(error.message))
+  return (data as { id: number; numero: string } | null) ?? null
+}
+
 export async function buscarOrcamento(id: number): Promise<Orcamento> {
   const { data, error } = await supabase.from('orcamentos').select('*').eq('id', id).single()
   if (error) throw new Error(mensagemErro(error.message))

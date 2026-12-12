@@ -84,6 +84,11 @@ export function OrcamentoCard({ orcamento: o, onDecidir, ehAdmin }: Props) {
             {o.resumo_ia?.total != null && <span className="text-muted">versão da IA: {brl(o.resumo_ia.total)}</span>}
           </div>
         )}
+        {o.numero_proposta && (
+          <div className="mt-1.5 text-[12px] font-medium text-indigo">
+            Proposta {o.numero_proposta} já foi enviada: aprovar reenvia o PDF corrigido, com o mesmo número.
+          </div>
+        )}
       </div>
 
       {(pecas.length > 0 || itensTexto.length > 0) && (

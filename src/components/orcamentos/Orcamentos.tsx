@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { FileDown, Plus, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { FileDown, Pencil, Plus, Search } from 'lucide-react'
 import type { Orcamento, Pedido, StatusOrcamento } from '@/lib/types'
 import { brl, desde, telefoneBonito } from '@/lib/format'
 import { useTodosOrcamentos } from '@/hooks/useTodosOrcamentos'
@@ -140,6 +140,18 @@ function Todos({ pedidos, ehAdmin }: { pedidos: Pedido[]; ehAdmin?: boolean }) {
                           Pedido fechado
                         </Button>
                       )}
+                      {!pedido && ehAdmin && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="ml-0.5 h-7 px-2 text-[12px] text-muted hover:text-ink"
+                          onClick={() => irPara('orcamento', o.id)}
+                          aria-label={`Editar orçamento de ${o.nome_cliente || 'cliente sem nome'}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          Editar
+                        </Button>
+                      )}
                       {o.decidido_por_nome && o.status !== 'aguardando_aprovacao' && (
                         <span className="block text-[12px] text-faint md:mt-0.5">por {o.decidido_por_nome}</span>
                       )}
@@ -167,7 +179,18 @@ function Todos({ pedidos, ehAdmin }: { pedidos: Pedido[]; ehAdmin?: boolean }) {
 }
 
 export function Orcamentos({ pendentes, carregando, erro, decidir, pedidos, ehAdmin }: Props) {
-  const [aba, setAba] = useState<Aba>('aprovar')
+  // A aba Todos fica no endereço (#/orcamentos/todos): voltar do editor cai nela de novo
+  const [aba, setAbaEstado] = useState<Aba>(() => (window.location.hash.startsWith('#/orcamentos/todos') ? 'todos' : 'aprovar'))
+  const setAba = (a: Aba) => {
+    setAbaEstado(a)
+    window.history.replaceState(null, '', a === 'todos' ? '#/orcamentos/todos' : '#/orcamentos')
+  }
+  // Clicar em Orçamentos no menu (#/orcamentos) volta para Para aprovar
+  useEffect(() => {
+    const seguir = () => setAbaEstado(window.location.hash.startsWith('#/orcamentos/todos') ? 'todos' : 'aprovar')
+    window.addEventListener('hashchange', seguir)
+    return () => window.removeEventListener('hashchange', seguir)
+  }, [])
 
   return (
     <Pagina

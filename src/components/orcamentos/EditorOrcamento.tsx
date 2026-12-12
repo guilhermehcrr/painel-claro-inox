@@ -5,7 +5,7 @@ import { brl, desde, telefoneBonito } from '@/lib/format'
 import { irPara } from '@/lib/rota'
 import {
   CATALOGO, KIT_BASICO, PERFIS, buscarOrcamento, calcular, comPrecosManuais, conferir, criarOrcamento,
-  formularioDe, formularioVazio, manuaisDe, nomePeca, resultadoDe, salvarEdicao,
+  formularioDe, formularioVazio, manuaisDe, nomePeca, pedidoDoOrcamento, resultadoDe, salvarEdicao,
   type Formulario, type Resultado,
 } from '@/lib/orcamento'
 import { decidirOrcamento } from '@/hooks/useOrcamentos'
@@ -111,6 +111,7 @@ function PrecoPeca({
 export function EditorOrcamento({ id, ehAdmin }: Props) {
   const novo = id === 'novo'
   const [orc, setOrc] = useState<Orcamento | null>(null)
+  const [pedido, setPedido] = useState<{ id: number; numero: string } | null>(null)
   const [carregando, setCarregando] = useState(!novo)
   const [erroCarga, setErroCarga] = useState<string | null>(null)
 
@@ -129,10 +130,11 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
     if (novo || !id) return
     let vivo = true
     setCarregando(true)
-    buscarOrcamento(Number(id))
-      .then((o) => {
+    Promise.all([buscarOrcamento(Number(id)), pedidoDoOrcamento(Number(id))])
+      .then(([o, ped]) => {
         if (!vivo) return
         setOrc(o)
+        setPedido(ped)
         setF(formularioDe(o))
         const r = resultadoDe(o)
         setBase(r)
@@ -146,6 +148,10 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
     }
   }, [id, novo])
 
+  // Já mandado ao cliente: salvar volta para "Para aprovar"; aprovar de novo reenvia o PDF (mesmo número)
+  const jaEnviado = !!orc && (orc.status === 'enviado' || orc.status === 'aprovado')
+  // Quem não estava em "Para aprovar" só se abre pela aba Todos: volta para ela
+  const voltarParaTodos = !!orc && orc.status !== 'aguardando_aprovacao'
   const resultado = useMemo(() => (base ? comPrecosManuais(base, manuais) : null), [base, manuais])
   const cot = base?.detalhe.cotacao_frete
   const emb = base?.detalhe.embalagem
@@ -215,9 +221,13 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
     if (!resultado || sujo) return
     const tel = (orc?.telefone ?? f.telefone).replace(/\D/g, '')
     if (aprovar) {
-      const pergunta = tel
-        ? 'Aprovar? O PDF da proposta vai para o WhatsApp do cliente.'
-        : 'Aprovar? Sem telefone, o PDF só fica para baixar em Orçamentos > Todos.'
+      const pergunta = jaEnviado
+        ? tel
+          ? `Reenviar? O PDF corrigido${orc?.numero_proposta ? ` da proposta ${orc.numero_proposta}` : ''} vai para o WhatsApp do cliente.`
+          : 'Reenviar? Sem telefone, o PDF novo só fica para baixar em Orçamentos > Todos.'
+        : tel
+          ? 'Aprovar? O PDF da proposta vai para o WhatsApp do cliente.'
+          : 'Aprovar? Sem telefone, o PDF só fica para baixar em Orçamentos > Todos.'
       if (!window.confirm(pergunta)) return
     }
     setSalvando(aprovar ? 'aprovar' : 'salvar')
@@ -231,7 +241,7 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
         if (aprovar) await decidirOrcamento(await buscarOrcamento(novoId), 'aprovado')
       }
       setAlterado(false)
-      irPara('orcamentos')
+      irPara('orcamentos', voltarParaTodos ? 'todos' : null)
     } catch (e) {
       setErroSalvar(mensagemErro(e))
       setSalvando(null)
@@ -240,7 +250,7 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
 
   function voltar() {
     if (alterado && !window.confirm('Sair sem salvar? As mudanças se perdem.')) return
-    irPara('orcamentos')
+    irPara('orcamentos', voltarParaTodos ? 'todos' : null)
   }
 
   const linkVoltar = (
@@ -271,11 +281,14 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
       </Pagina>
     )
   }
-  if (orc && orc.status !== 'aguardando_aprovacao') {
+  if (orc && pedido) {
     return (
       <Pagina titulo="Editar orçamento" voltar={linkVoltar}>
-        <Vazio titulo={`Esse orçamento já foi ${orc.status === 'rejeitado' ? 'rejeitado' : 'aprovado'}`}>
-          Só dá para editar antes de aprovar. Para mudar, crie um orçamento novo.
+        <Vazio titulo={`Esse orçamento já virou o pedido ${pedido.numero}`}>
+          O valor do pedido muda na página do pedido.{' '}
+          <a href={`#/pedido/${pedido.id}`} className="text-indigo hover:underline">
+            Abrir o pedido
+          </a>
         </Vazio>
       </Pagina>
     )
@@ -294,6 +307,28 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
           : `${orc?.nome_cliente || 'Cliente sem nome'}${orc?.telefone ? `, ${telefoneBonito(orc.telefone)}` : ''}. Chegou ${desde(orc?.criado_em)}.`
       }
     >
+      {orc && orc.status !== 'aguardando_aprovacao' && (
+        <div className="mb-4 rounded-lg border border-palha/40 bg-palha-tint px-4 py-3 text-[14px] text-ink">
+          {jaEnviado ? (
+            <>
+              <strong className="font-medium">
+                {orc.status === 'enviado' ? 'Esse orçamento já foi enviado ao cliente' : 'Esse orçamento já foi aprovado'}
+                {orc.numero_proposta ? `, proposta ${orc.numero_proposta}` : ''}
+                {orc.enviado_em ? `, ${desde(orc.enviado_em)}` : ''}.
+              </strong>{' '}
+              {orc.telefone
+                ? 'Em Salvar e reenviar, ele recebe no WhatsApp o PDF corrigido, com o mesmo número.'
+                : 'Sem telefone: em Salvar e reenviar, o PDF corrigido fica para baixar em Orçamentos > Todos.'}{' '}
+              Salvar sem enviar deixa em "Para aprovar".
+            </>
+          ) : (
+            <>
+              <strong className="font-medium">Esse orçamento foi rejeitado.</strong> Ao salvar, ele volta para "Para aprovar".
+            </>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-5">
         {/* ---------------- Formulário ---------------- */}
         <div className="space-y-4 lg:col-span-3">
@@ -588,7 +623,7 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
                 disabled={!resultado || sujo || calculando || !!salvando}
                 onClick={() => concluir(false)}
               >
-                {salvando === 'salvar' ? 'Salvando…' : novo ? 'Criar orçamento' : 'Salvar'}
+                {salvando === 'salvar' ? 'Salvando…' : novo ? 'Criar orçamento' : jaEnviado ? 'Salvar sem enviar' : 'Salvar'}
               </Button>
               <Button
                 variant="approve"
@@ -596,13 +631,17 @@ export function EditorOrcamento({ id, ehAdmin }: Props) {
                 disabled={!resultado || sujo || calculando || !!salvando}
                 onClick={() => concluir(true)}
               >
-                {salvando === 'aprovar' ? 'Aprovando…' : novo ? 'Criar e aprovar' : 'Salvar e aprovar'}
+                {salvando === 'aprovar'
+                  ? jaEnviado ? 'Reenviando…' : 'Aprovando…'
+                  : novo ? 'Criar e aprovar' : jaEnviado ? 'Salvar e reenviar' : 'Salvar e aprovar'}
               </Button>
             </div>
             <p className="text-[12px] text-faint">
               {novo
                 ? 'Criar deixa o orçamento em "Para aprovar". Criar e aprovar já gera o PDF.'
-                : 'Salvar deixa em "Para aprovar" com a versão editada. A versão da IA fica guardada.'}
+                : jaEnviado
+                  ? 'Salvar e reenviar já manda o PDF novo, com o mesmo número. Salvar sem enviar deixa em "Para aprovar".'
+                  : 'Salvar deixa em "Para aprovar" com a versão editada. A versão da IA fica guardada.'}
             </p>
           </div>
         </div>
