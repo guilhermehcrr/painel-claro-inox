@@ -5,7 +5,10 @@ import type { DadosProduto } from '@/hooks/useProdutos'
 import { mensagemErro } from '@/hooks/useAoVivo'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
-import { Entrada, Rotulo, Texto } from '@/components/ui/campo'
+import { Entrada, Escolha, Rotulo, Texto } from '@/components/ui/campo'
+
+/** Valor do item "+ Nova categoria…" na lista */
+const NOVA = '__nova__'
 
 /** Novo produto ou editar nome, categoria e descrição (só admin) */
 export function FormProduto({
@@ -22,7 +25,10 @@ export function FormProduto({
   onExcluir?: () => Promise<void>
 }) {
   const [nome, setNome] = useState(produto?.nome ?? '')
-  const [categoria, setCategoria] = useState(produto?.categoria ?? categorias[0] ?? '')
+  // Categoria: escolhe da lista; "+ Nova categoria…" abre um campo para digitar.
+  // (Antes era um campo com sugestões, que só mostrava a categoria já escrita nele.)
+  const [categoria, setCategoria] = useState(produto?.categoria ?? '')
+  const [nova, setNova] = useState(categorias.length === 0)
   const [descricao, setDescricao] = useState(produto?.descricao ?? '')
   const [ativo, setAtivo] = useState(produto?.ativo ?? true)
   const [salvando, setSalvando] = useState(false)
@@ -31,6 +37,7 @@ export function FormProduto({
   async function salvar() {
     setErro(null)
     if (!nome.trim()) return setErro('Escreva o nome do produto.')
+    if (!categoria.trim()) return setErro(nova ? 'Escreva o nome da categoria nova.' : 'Escolha a categoria.')
     setSalvando(true)
     try {
       await onSalvar({ id: produto?.id, nome, categoria, descricao, ativo })
@@ -82,12 +89,53 @@ export function FormProduto({
         </div>
         <div>
           <Rotulo htmlFor="p-cat">Categoria</Rotulo>
-          <Entrada id="p-cat" list="p-cats" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: Grelhas" />
-          <datalist id="p-cats">
-            {categorias.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
+          {nova ? (
+            <div className="flex items-center gap-2">
+              <Entrada
+                id="p-cat"
+                value={categoria}
+                onChange={(e) => setCategoria(e.target.value)}
+                placeholder="Nome da categoria nova, ex.: Acessórios"
+                autoFocus
+              />
+              {categorias.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => {
+                    setNova(false)
+                    setCategoria(produto?.categoria ?? '')
+                  }}
+                >
+                  Escolher da lista
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Escolha
+              id="p-cat"
+              value={categoria}
+              onChange={(e) => {
+                if (e.target.value === NOVA) {
+                  setNova(true)
+                  setCategoria('')
+                } else setCategoria(e.target.value)
+              }}
+            >
+              {!categoria && (
+                <option value="" disabled>
+                  Escolha a categoria
+                </option>
+              )}
+              {categorias.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              <option value={NOVA}>+ Nova categoria…</option>
+            </Escolha>
+          )}
         </div>
         <div>
           <Rotulo htmlFor="p-desc" dica="opcional">Descrição</Rotulo>
