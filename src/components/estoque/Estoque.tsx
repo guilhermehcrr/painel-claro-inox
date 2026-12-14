@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronRight, ClipboardCheck, Plus, Search, ShoppingCart } from 'lucide-react'
+import { AlertTriangle, ChevronRight, ClipboardCheck, Plus, Scissors, Search, ShoppingCart } from 'lucide-react'
 import type { Insumo, TipoInsumo, TipoMovimento } from '@/lib/types'
 import type { Estoque as DadosEstoque } from '@/hooks/useEstoque'
 import { useMovimentos } from '@/hooks/useEstoque'
-import { SITUACOES, TIPOS_INSUMO, emAlerta, emBarras, paraBusca, pecaCompra, qtd, rotuloCompra, situacao, valorEstoque } from '@/lib/estoque'
+import { SITUACOES, TIPOS_INSUMO, emAlerta, emBarras, numero, paraBusca, pecaCompra, qtd, rotuloCompra, situacao, valorEstoque } from '@/lib/estoque'
 import { brl, desde } from '@/lib/format'
 import { irPara } from '@/lib/rota'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { Compra } from './Compra'
 import { Contagem } from './Contagem'
 import { FormInsumo } from './FormInsumo'
 import { FichaInsumo } from './FichaInsumo'
+import { PerdaCorte } from './PerdaCorte'
 import { cn } from '@/lib/utils'
 
 type Filtro = 'todos' | 'repor' | 'desativados' | TipoInsumo
@@ -138,6 +139,8 @@ function Movimentacoes({ ehAdmin, onInsumo }: { ehAdmin: boolean; onInsumo: (id:
           ['todos', 'Todas'],
           ['entrada', 'Compras'],
           ['ajuste', 'Contagens'],
+          ['saida', 'Baixas'],
+          ['estorno', 'Estornos'],
         ] as const).map(([id, nome]) => (
           <button
             key={id}
@@ -156,7 +159,7 @@ function Movimentacoes({ ehAdmin, onInsumo }: { ehAdmin: boolean; onInsumo: (id:
             movimentos={lista}
             ehAdmin={ehAdmin}
             onInsumo={onInsumo}
-            vazio={<Vazio titulo="Nenhuma movimentação">Compras e contagens aparecem aqui, com quem fez e quando.</Vazio>}
+            vazio={<Vazio titulo="Nenhuma movimentação">Compras, contagens e baixas dos pedidos aparecem aqui, com quem fez e quando.</Vazio>}
           />
         )}
       </Card>
@@ -173,6 +176,7 @@ export function Estoque({ estoque, ehAdmin, aba }: { estoque: DadosEstoque; ehAd
   const [compra, setCompra] = useState<{ insumo: number | null } | null>(null)
   const [contagem, setContagem] = useState<{ insumo: number | null } | null>(null)
   const [form, setForm] = useState<{ insumo: Insumo | null } | null>(null)
+  const [perda, setPerda] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   const atual: 'insumos' | 'movimentacoes' = aba === 'movimentacoes' ? 'movimentacoes' : 'insumos'
 
@@ -204,9 +208,15 @@ export function Estoque({ estoque, ehAdmin, aba }: { estoque: DadosEstoque; ehAd
   return (
     <Pagina
       titulo="Estoque"
-      subtitulo="Matéria-prima da oficina. O saldo muda com as compras e as contagens."
+      subtitulo="Matéria-prima da oficina. O saldo muda com as compras, as contagens e os pedidos que entram em produção."
       acoes={
         <>
+          {ehAdmin && (
+            <Button variant="outline" onClick={() => setPerda(true)} disabled={!ativos.length}>
+              <Scissors className="h-4 w-4" strokeWidth={1.75} />
+              Perda de corte: {numero(estoque.perdaGeral, 2)}%
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setContagem({ insumo: null })} disabled={!ativos.length}>
             <ClipboardCheck className="h-4 w-4" strokeWidth={1.75} />
             Fazer contagem
@@ -383,6 +393,18 @@ export function Estoque({ estoque, ehAdmin, aba }: { estoque: DadosEstoque; ehAd
             const id = await estoque.salvarInsumo(d)
             setAviso(d.id ? 'Insumo salvo.' : `${d.nome} cadastrado.`)
             return id
+          }}
+        />
+      )}
+
+      {perda && (
+        <PerdaCorte
+          insumos={insumos}
+          perdaGeral={estoque.perdaGeral}
+          onFechar={() => setPerda(false)}
+          onSalvar={async (geral, itens) => {
+            await estoque.salvarPerdas(geral, itens)
+            setAviso('Perda de corte salva. Vale para os próximos pedidos que entrarem em produção.')
           }}
         />
       )}

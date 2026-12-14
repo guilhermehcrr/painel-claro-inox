@@ -292,11 +292,13 @@ export interface Insumo {
   observacao: string | null
   /** Última vez que alguém contou este insumo */
   contado_em: string | null
+  /** Perda de corte deste insumo, em %. Vazio = usa a geral */
+  perda_pct?: number | null
   criado_em: string
   atualizado_em: string
 }
 
-/** entrada = compra; ajuste = contagem; saida/estorno = baixa pelos pedidos (próximo ciclo) */
+/** entrada = compra; ajuste = contagem; saida = baixa pelo pedido; estorno = volta ao estoque */
 export type TipoMovimento = 'entrada' | 'ajuste' | 'saida' | 'estorno'
 
 export interface Movimento {
@@ -315,6 +317,22 @@ export interface Movimento {
   feito_por_nome: string | null
   feito_em: string
   insumos?: Pick<Insumo, 'nome' | 'unidade' | 'por_compra' | 'tipo' | 'codigo'> | null
+  /** Baixa e estorno: de qual pedido */
+  pedido_id?: number | null
+  pedidos?: { numero: string } | null
+}
+
+/** Baixa de estoque de um pedido (ativa enquanto não estornada) */
+export interface BaixaEstoque {
+  id: number
+  pedido_id: number
+  lote: string
+  itens: { insumo: number; nome?: string | null; base?: number; perda_pct?: number; quantidade: number }[]
+  feita_em: string
+  feita_por_nome: string | null
+  estornada_em: string | null
+  estornada_por_nome: string | null
+  motivo_estorno: string | null
 }
 
 export interface Produto {

@@ -10,6 +10,7 @@ const numeros = (i: Insumo): Insumo => ({
   saldo: Number(i.saldo),
   minimo: Number(i.minimo),
   por_compra: i.por_compra == null ? null : Number(i.por_compra),
+  perda_pct: i.perda_pct == null ? null : Number(i.perda_pct),
 })
 
 export interface DadosInsumo {
@@ -38,23 +39,29 @@ export interface ItemCompra {
 /** Insumos do estoque, ao vivo. Usado no menu (alerta), no Início e na tela do estoque. */
 export function useEstoque() {
   const [insumos, setInsumos] = useState<Insumo[]>([])
+  const [perdaGeral, setPerdaGeral] = useState(0)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
 
   const carregar = useCallback(async () => {
-    const { data, error } = await supabase.from('insumos').select('*').order('nome')
+    const [{ data, error }, cfg] = await Promise.all([
+      supabase.from('insumos').select('*').order('nome'),
+      supabase.from('estoque_config').select('perda_pct').maybeSingle(),
+    ])
     if (error) setErro(mensagemErro(error.message))
     else {
       setErro(null)
       setInsumos(ordenarInsumos(((data ?? []) as Insumo[]).map(numeros)))
     }
+    // Antes de rodar o SQL da etapa 14 a tabela não existe: perda zero
+    setPerdaGeral(Number((cfg.data as { perda_pct?: number } | null)?.perda_pct ?? 0))
     setCarregando(false)
   }, [])
 
   useEffect(() => {
     carregar()
   }, [carregar])
-  useAoVivo(['insumos'], carregar)
+  useAoVivo(['insumos', 'estoque_config'], carregar)
 
   const salvarInsumo = useCallback(
     async (d: DadosInsumo) => {
@@ -91,9 +98,19 @@ export function useEstoque() {
     [carregar],
   )
 
+  /** Perda de corte: a geral e a de cada insumo (vazio = usa a geral). Só admin. */
+  const salvarPerdas = useCallback(
+    async (geral: number, itens: { insumo: number; perda_pct: number | null }[]) => {
+      const { error } = await supabase.rpc('salvar_perdas', { p_geral: geral, p_itens: itens })
+      if (error) throw new Error(mensagemErro(error.message))
+      await carregar()
+    },
+    [carregar],
+  )
+
   const alertas = insumos.filter(emAlerta)
 
-  return { insumos, carregando, erro, recarregar: carregar, alertas, salvarInsumo, registrarCompra, registrarContagem }
+  return { insumos, perdaGeral, carregando, erro, recarregar: carregar, alertas, salvarInsumo, registrarCompra, registrarContagem, salvarPerdas }
 }
 
 export type Estoque = ReturnType<typeof useEstoque>
@@ -105,19 +122,19 @@ export function useMovimentos(insumoId?: number | null, limite = 300) {
   const [erro, setErro] = useState<string | null>(null)
 
   const carregar = useCallback(async () => {
-    let q = supabase
-      .from('estoque_movimentos')
-      .select('*, insumos(nome, unidade, por_compra, tipo, codigo)')
-      .order('feito_em', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(limite)
-    if (insumoId) q = q.eq('insumo_id', insumoId)
-    const { data, error } = await q
+    const consulta = (campos: string) => {
+      let q = supabase.from('estoque_movimentos').select(campos).order('feito_em', { ascending: false }).order('id', { ascending: false }).limit(limite)
+      if (insumoId) q = q.eq('insumo_id', insumoId)
+      return q
+    }
+    let { data, error } = await consulta('*, insumos(nome, unidade, por_compra, tipo, codigo), pedidos(numero)')
+    // Sem o SQL da etapa 14 ainda não existe a ligação com o pedido: busca sem ela
+    if (error) ({ data, error } = await consulta('*, insumos(nome, unidade, por_compra, tipo, codigo)'))
     if (error) setErro(mensagemErro(error.message))
     else {
       setErro(null)
       setMovimentos(
-        ((data ?? []) as Movimento[]).map((m) => ({
+        ((data ?? []) as unknown as Movimento[]).map((m) => ({
           ...m,
           quantidade: Number(m.quantidade),
           saldo_antes: Number(m.saldo_antes),

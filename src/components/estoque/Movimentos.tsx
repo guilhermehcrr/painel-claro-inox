@@ -36,6 +36,9 @@ function Item({ m, ehAdmin, mostrarInsumo, onInsumo }: { m: Movimento; ehAdmin: 
   if (m.tipo === 'ajuste') {
     detalhes.push(`contou ${qtd(m.saldo_depois, un)}, o sistema tinha ${qtd(m.saldo_antes, un)}`)
   }
+  // Baixa e estorno: o pedido vira link; o motivo do estorno vem antes do " · pedido"
+  const doPedido = (m.tipo === 'saida' || m.tipo === 'estorno') && m.pedido_id
+  const obs = doPedido ? (m.tipo === 'estorno' ? (m.justificativa ?? '').split(' · pedido')[0] : null) : m.justificativa
 
   return (
     <li className="flex gap-3 border-b border-hair px-4 py-3 last:border-b-0">
@@ -55,12 +58,17 @@ function Item({ m, ehAdmin, mostrarInsumo, onInsumo }: { m: Movimento; ehAdmin: 
               <span className="truncate text-[14px] text-ink">{m.insumos.nome}</span>
             )
           )}
+          {doPedido && (
+            <a href={`#/pedido/${m.pedido_id}`} className="text-[13px] text-indigo hover:underline">
+              Pedido {m.pedidos?.numero ?? ''}
+            </a>
+          )}
         </span>
         {detalhes.length > 0 && <span className="mt-1 block text-[13px] text-muted">{detalhes.join(' · ')}</span>}
-        {m.justificativa && (
+        {obs && (
           <span className="mt-0.5 block text-[13px] text-body">
-            {m.tipo === 'ajuste' ? 'Motivo: ' : 'Obs.: '}
-            {m.justificativa}
+            {m.tipo === 'ajuste' || m.tipo === 'estorno' ? 'Motivo: ' : 'Obs.: '}
+            {obs}
           </span>
         )}
         <span className="mt-0.5 block text-[12px] text-faint">{m.feito_por_nome ? `por ${m.feito_por_nome}` : 'pelo sistema'}</span>

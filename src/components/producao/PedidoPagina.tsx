@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Check, Clock, MessageCircle, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import type { Estagio, Lancamento, Pedido, PedidoEvento, Previsao } from '@/lib/types'
+import { ArrowLeft, Check, Clock, MessageCircle, Pencil, Printer, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
+import type { Estagio, Insumo, Lancamento, Pedido, PedidoEvento, Previsao } from '@/lib/types'
 import { CANCELADO, ESTAGIOS, anterior, infoEstagio, posicao, proximo, type InfoEstagio } from '@/lib/estagios'
 import { dataBR, hojeISO } from '@/lib/datas'
 import { brl, desde, telefoneBonito } from '@/lib/format'
@@ -15,6 +15,11 @@ import { Selo, SeloEstagio } from '@/components/ui/selo'
 import { Modal } from '@/components/ui/modal'
 import { Entrada, Rotulo, Texto, lerValor } from '@/components/ui/campo'
 import { OrdemProducao } from './OrdemProducao'
+import { MaterialEstoque, ResumoBaixa } from './MaterialEstoque'
+import { useProdutos } from '@/hooks/useProdutos'
+import { useBaixaPedido } from '@/hooks/useBaixa'
+import { consumoDoPedido, itensParaBaixa, type Consumo } from '@/lib/baixa'
+import { qtd } from '@/lib/estoque'
 import { Anexos } from './Anexos'
 import { PagarPrevisao } from '@/components/caixa/Previsto'
 import { SITUACOES_PREVISAO, numerosPrevisao, situacaoPrevisao } from '@/lib/previsao'
@@ -33,6 +38,9 @@ interface Props {
   salvar: (id: number, dataEntrega: string | null, observacoes: string | null) => Promise<void>
   salvarValor: (id: number, valor: number) => Promise<void>
   salvarRastreio: (id: number, codigo: string) => Promise<void>
+  /** Estoque: para calcular o material do pedido (baixa e ordem de produção) */
+  insumos: Insumo[]
+  perdaGeral: number
 }
 
 const Voltar = () => (
@@ -87,12 +95,18 @@ function ConfirmarEstagio({
   texto,
   onFechar,
   onConfirmar,
+  baixa,
+  devolve,
 }: {
   p: Pedido
   destino: InfoEstagio
   texto: string | undefined
   onFechar: () => void
   onConfirmar: (rastreio: string) => Promise<void>
+  /** Quando confirmar tira material do estoque: o que sai */
+  baixa?: Consumo | null
+  /** Quando confirmar devolve ao estoque o material que já tinha saído */
+  devolve?: boolean
 }) {
   const [rastreio, setRastreio] = useState(p.codigo_rastreio ?? '')
   const [enviando, setEnviando] = useState(false)
@@ -140,6 +154,13 @@ function ConfirmarEstagio({
         Pedido <strong className="font-semibold text-ink">{p.numero}</strong> de {p.nome_cliente || 'cliente sem nome'} vai de{' '}
         <SeloEstagio estagio={p.estagio} /> para <SeloEstagio estagio={destino.id} />.
       </p>
+
+      {baixa && <ResumoBaixa consumo={baixa} />}
+      {devolve && (
+        <p className="mt-3 rounded-md bg-aco-tint px-3 py-2 text-[13px] text-aco">
+          O material que saiu do estoque para este pedido volta sozinho para o estoque.
+        </p>
+      )}
 
       {destino.id === 'expedido' && (
         <div className="mt-4">
@@ -287,7 +308,7 @@ function ConfirmarExclusao({
 }
 
 export function PedidoPagina({
-  id, pedidos, carregando, ehAdmin, meuId, excluir, restaurar, mudarEstagio, salvar, salvarValor, salvarRastreio,
+  id, pedidos, carregando, ehAdmin, meuId, excluir, restaurar, mudarEstagio, salvar, salvarValor, salvarRastreio, insumos, perdaGeral,
 }: Props) {
   const p = pedidos.find((x) => String(x.id) === id) ?? null
   const { eventos, avisos } = useEventos(p?.id ?? null, p?.telefone ?? null)
@@ -306,6 +327,18 @@ export function PedidoPagina({
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [restaurando, setRestaurando] = useState(false)
   const [erroRestaurar, setErroRestaurar] = useState<string | null>(null)
+  const [avisoEstoque, setAvisoEstoque] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+
+  // Material do pedido pela lista técnica (para a baixa e para a ordem de produção)
+  const cadastro = useProdutos()
+  const baixa = useBaixaPedido(p?.id ?? null)
+  const consumo = useMemo(
+    () =>
+      p && !cadastro.carregando
+        ? consumoDoPedido(p, { produtos: cadastro.produtos, variacoes: cadastro.variacoes, linhas: cadastro.linhas, insumos, perdaGeral })
+        : null,
+    [p, cadastro.carregando, cadastro.produtos, cadastro.variacoes, cadastro.linhas, insumos, perdaGeral],
+  )
 
   // Quando o pedido muda no banco (outra pessoa salvou), o formulário acompanha
   useEffect(() => {
@@ -328,6 +361,10 @@ export function PedidoPagina({
   const mudouForm = (dataEntrega || '') !== (p.data_entrega ?? '') || obs.trim() !== (p.observacoes ?? '')
   const recebido = pagamentos.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0)
   const falta = Math.max(p.valor - recebido, 0)
+  // Sai de "Aguardando" para a produção (ou além) sem baixa ativa: o material sai do estoque
+  const vaiBaixar = (d: InfoEstagio) =>
+    !excluido && p.estagio === 'aguardando' && d.id !== 'cancelado' && posicao(d.id) > 0 &&
+    !baixa.ativa && !!consumo && !consumo.semMedidas && consumo.itens.length > 0
 
   async function salvarEntrega() {
     setSalvando(true)
@@ -408,6 +445,21 @@ export function PedidoPagina({
         </>
       }
     >
+      {avisoEstoque && (
+        <div
+          role="status"
+          className={cn(
+            'mb-5 flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-[14px]',
+            avisoEstoque.tipo === 'ok' ? 'border-ok/30 bg-ok-tint text-ok' : 'border-warn/30 bg-warn-tint text-warn',
+          )}
+        >
+          <span>{avisoEstoque.texto}</span>
+          <button onClick={() => setAvisoEstoque(null)} aria-label="Fechar aviso" className="shrink-0 opacity-70 hover:opacity-100">
+            <X className="h-4 w-4" strokeWidth={2} />
+          </button>
+        </div>
+      )}
+
       {excluido && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/30 bg-warn-tint px-4 py-3">
           <div className="text-[14px] text-warn">
@@ -442,8 +494,9 @@ export function PedidoPagina({
       </ol>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <OrdemProducao p={p} />
+        <div className="space-y-4 lg:col-span-2">
+          <OrdemProducao p={p} consumo={consumo} />
+          {consumo && <MaterialEstoque p={p} consumo={consumo} baixa={baixa} ehAdmin={ehAdmin} onAviso={setAvisoEstoque} />}
         </div>
 
         <div className="space-y-4">
@@ -645,7 +698,7 @@ export function PedidoPagina({
           some da impressão de verdade (sem folha em branco no fim) */}
       {createPortal(
         <div className="so-imprimir">
-          <OrdemProducao p={p} impressao />
+          <OrdemProducao p={p} impressao consumo={consumo} />
         </div>,
         document.body,
       )}
@@ -665,7 +718,26 @@ export function PedidoPagina({
           destino={destino}
           texto={textos[destino.id]}
           onFechar={() => setDestino(null)}
-          onConfirmar={(rastreio) => mudarEstagio(p.id, destino.id, rastreio)}
+          baixa={vaiBaixar(destino) ? consumo : null}
+          devolve={!!baixa.ativa && (destino.id === 'aguardando' || destino.id === 'cancelado')}
+          onConfirmar={async (rastreio) => {
+            const baixar = vaiBaixar(destino)
+            await mudarEstagio(p.id, destino.id, rastreio)
+            if (!baixar || !consumo) return
+            // A produção já começou: se a baixa falhar, o pedido segue e o quadro mostra "Dar baixa agora"
+            try {
+              const r = await baixa.darBaixa(itensParaBaixa(consumo))
+              const neg = r?.negativos ?? []
+              setAvisoEstoque({
+                tipo: 'ok',
+                texto: neg.length
+                  ? `O material saiu do estoque. Ficou negativo: ${neg.map((n) => `${n.nome} (${qtd(Number(n.saldo), n.unidade as Insumo['unidade'])})`).join(', ')}.`
+                  : 'O material saiu do estoque.',
+              })
+            } catch (e) {
+              setAvisoEstoque({ tipo: 'erro', texto: `A produção começou, mas a baixa do estoque não foi feita: ${mensagemErro(e)}` })
+            }
+          }}
         />
       )}
     </Pagina>

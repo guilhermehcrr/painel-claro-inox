@@ -123,6 +123,8 @@ function Painel({ sessao }: { sessao: Session }) {
             salvar={pedidos.salvar}
             salvarValor={pedidos.salvarValor}
             salvarRastreio={pedidos.salvarRastreio}
+            insumos={estoque.insumos}
+            perdaGeral={estoque.perdaGeral}
           />
         )
       case 'calendario':

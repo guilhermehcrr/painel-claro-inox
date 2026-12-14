@@ -1,4 +1,6 @@
 import type { Pedido } from '@/lib/types'
+import { medidaParte, type Consumo } from '@/lib/baixa'
+import { numero, qtd as qtdEstoque } from '@/lib/estoque'
 import { dataBR, diaLocal } from '@/lib/datas'
 import { telefoneBonito } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -76,13 +78,72 @@ function Via({ p, via, children, className }: { p: Pedido; via: string; children
  * Ordem de produção: o que a oficina precisa para cortar, soldar e conferir.
  * Sem preço. A mesma peça aparece na tela e no papel (Imprimir).
  */
-export function OrdemProducao({ p, impressao }: { p: Pedido; impressao?: boolean }) {
+/**
+ * Insumos pela lista técnica do estoque: o que cortar de cada peça e, no fim,
+ * o total que sai do estoque (com a perda de corte). É a mesma conta da baixa.
+ */
+function InsumosDaLista({ c }: { c: Consumo }) {
+  const perdas = [...new Set(c.itens.map((i) => i.perda_pct))]
+  return (
+    <>
+      <table className="w-full text-left text-[13px] print:text-[11.5px]">
+        <thead className="text-muted">
+          <tr className="border-b border-hair">
+            <th className="py-1.5 pr-3 font-medium print:py-1">Parte</th>
+            <th className="py-1.5 pr-3 font-medium">Material</th>
+            <th className="py-1.5 text-right font-medium">Medida</th>
+          </tr>
+        </thead>
+        {c.pecas.filter((pc) => pc.partes.length > 0).map((pc) => (
+          <tbody key={pc.codigo} className="break-inside-avoid">
+            <tr>
+              <td colSpan={3} className="pb-1 pt-2.5 text-[13px] font-semibold text-ink print:pb-0.5 print:pt-1.5 print:text-[12px]">
+                {pc.quantidade}× {pc.nome}
+                {pc.quantidade > 1 && <span className="font-normal text-muted"> · medidas de 1 peça</span>}
+              </td>
+            </tr>
+            {pc.partes.map((pt, i) => (
+              <tr key={`${pt.linha}-${i}`} className="border-b border-hair/70">
+                <td className="py-1.5 pl-3 pr-3 text-ink print:py-[3px]">{pt.descricao}</td>
+                <td className="py-1.5 pr-3 text-body print:py-[3px]">{pt.insumo?.nome ?? '—'}</td>
+                <td className="tnum whitespace-nowrap py-1.5 text-right font-mono text-ink print:py-[3px]">
+                  {medidaParte(pt.porPeca, pt.insumo?.unidade)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+      {c.itens.length > 0 && (
+        <div className="mt-3 break-inside-avoid rounded-md bg-paper px-3 py-2 text-[13px] print:mt-1.5 print:border print:border-hair print:bg-transparent print:py-1.5 print:text-[11.5px]">
+          <p className="mb-1 font-medium text-ink">
+            Total que sai do estoque
+            {perdas.length === 1 && perdas[0] > 0 && <span className="font-normal text-muted"> (com {numero(perdas[0], 2)}% de perda)</span>}
+          </p>
+          <ul className="grid gap-x-6 gap-y-0.5 sm:grid-cols-2 print:grid-cols-2">
+            {c.itens.map((i) => (
+              <li key={i.insumo_id} className="flex justify-between gap-3">
+                <span className="truncate text-body">{i.insumo?.nome ?? `Insumo ${i.insumo_id}`}</span>
+                <span className="tnum shrink-0 font-mono text-ink">{qtdEstoque(i.quantidade, i.insumo?.unidade ?? 'un')}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function OrdemProducao({ p, impressao, consumo }: { p: Pedido; impressao?: boolean; consumo?: Consumo | null }) {
   const e = p.detalhe?.entrada
   const qtd = Number(e?.quantidade ?? p.resumo?.quantidade) || 1
   const modelo = (e?.modelo ?? p.resumo?.modelo) === 'apoio' ? 'Flutuante (apoio)' : 'Fixo'
   const pecas = p.detalhe?.pecas ?? []
   const materiais = Array.isArray(p.detalhe?.materiais) ? p.detalhe!.materiais : []
   const temExternas = p.a_mm || p.b_mm || p.c_mm
+  // Com a lista técnica do estoque cobrindo o pedido, os insumos vêm dela (a mesma
+  // conta da baixa). Sem cadastro, fica a conta antiga que veio do orçamento.
+  const usaLista = !!consumo && !consumo.semMedidas && consumo.pecas.some((pc) => pc.partes.length > 0)
 
   const sondagem = (
     <>
@@ -134,7 +195,13 @@ export function OrdemProducao({ p, impressao }: { p: Pedido; impressao?: boolean
           </Secao>
         )}
 
-        {materiais.length > 0 && (
+        {usaLista && consumo && (
+          <Secao titulo="Insumos">
+            <InsumosDaLista c={consumo} />
+          </Secao>
+        )}
+
+        {!usaLista && materiais.length > 0 && (
           <Secao titulo={qtd > 1 ? `Insumos de 1 suporte (multiplicar por ${qtd})` : 'Insumos'}>
             <table className="w-full text-left text-[13px]">
               <thead className="text-muted">
