@@ -123,6 +123,7 @@ function Painel({ sessao }: { sessao: Session }) {
             salvar={pedidos.salvar}
             salvarValor={pedidos.salvarValor}
             salvarRastreio={pedidos.salvarRastreio}
+            salvarMedidasCorte={pedidos.salvarMedidasCorte}
             insumos={estoque.insumos}
             perdaGeral={estoque.perdaGeral}
           />

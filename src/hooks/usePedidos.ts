@@ -96,6 +96,16 @@ export function usePedidos() {
     [carregar],
   )
 
+  /** Medidas da via do corte em texto livre (só a impressão; o estoque segue o calculado) */
+  const salvarMedidasCorte = useCallback(
+    async (id: number, medidas: Record<string, string>) => {
+      const { error } = await supabase.rpc('salvar_medidas_corte', { p_pedido: id, p_medidas: medidas })
+      if (error) throw new Error(mensagemErro(error.message))
+      await carregar()
+    },
+    [carregar],
+  )
+
   /** Só admin. Os pagamentos do pedido saem do caixa junto. */
   const excluir = useCallback(
     async (id: number) => {
@@ -121,7 +131,7 @@ export function usePedidos() {
 
   return {
     pedidos, excluidos, todos, carregando, erro, recarregar: carregar,
-    mudarEstagio, salvar, salvarValor, salvarRastreio, excluir, restaurar,
+    mudarEstagio, salvar, salvarValor, salvarRastreio, salvarMedidasCorte, excluir, restaurar,
   }
 }
 

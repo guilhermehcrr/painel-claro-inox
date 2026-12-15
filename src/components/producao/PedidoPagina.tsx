@@ -38,6 +38,7 @@ interface Props {
   salvar: (id: number, dataEntrega: string | null, observacoes: string | null) => Promise<void>
   salvarValor: (id: number, valor: number) => Promise<void>
   salvarRastreio: (id: number, codigo: string) => Promise<void>
+  salvarMedidasCorte: (id: number, medidas: Record<string, string>) => Promise<void>
   /** Estoque: para calcular o material do pedido (baixa e ordem de produção) */
   insumos: Insumo[]
   perdaGeral: number
@@ -308,7 +309,8 @@ function ConfirmarExclusao({
 }
 
 export function PedidoPagina({
-  id, pedidos, carregando, ehAdmin, meuId, excluir, restaurar, mudarEstagio, salvar, salvarValor, salvarRastreio, insumos, perdaGeral,
+  id, pedidos, carregando, ehAdmin, meuId, excluir, restaurar, mudarEstagio, salvar, salvarValor, salvarRastreio, salvarMedidasCorte,
+  insumos, perdaGeral,
 }: Props) {
   const p = pedidos.find((x) => String(x.id) === id) ?? null
   const { eventos, avisos } = useEventos(p?.id ?? null, p?.telefone ?? null)
@@ -494,8 +496,8 @@ export function PedidoPagina({
       </ol>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <OrdemProducao p={p} consumo={consumo} />
+        <div className="min-w-0 space-y-4 lg:col-span-2">
+          <OrdemProducao key={p.id} p={p} consumo={consumo} onSalvarMedidas={(m) => salvarMedidasCorte(p.id, m)} />
           {consumo && <MaterialEstoque p={p} consumo={consumo} baixa={baixa} ehAdmin={ehAdmin} onAviso={setAvisoEstoque} />}
         </div>
 

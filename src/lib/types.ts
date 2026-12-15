@@ -201,6 +201,8 @@ export interface Pedido {
   /** Pedido excluído: sai da produção, do calendário e do caixa, e pode voltar */
   excluido_em: string | null
   excluido_por_nome: string | null
+  /** Medidas da via do corte reescritas no painel, só para a impressão (chave: peça|linha) */
+  medidas_corte?: Record<string, string> | null
 }
 
 export type CategoriaAnexo = 'foto' | 'nf' | 'arquivo'
